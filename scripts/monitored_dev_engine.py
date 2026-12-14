@@ -414,7 +414,7 @@ def build_retina_dashboard_json(project_name: str, project_dir: pathlib.Path, sn
             "currency": "USD",
             "plannedStartOn": today,
             "plannedEndOn": end_date,
-            "description": f"Live monitored development state for {project_dir} (Retina {retina_url}, TissDB {tissdb_url}).",
+            "description": f"Monitored development workspace for {project_name} synced with Retina and TissDB.",
         },
         "nodes": nodes,
         "connections": connections,
