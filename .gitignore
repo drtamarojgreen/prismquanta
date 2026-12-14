@@ -28,8 +28,12 @@ build.ninja
 .ninja_log
 
 # Transient runtime and smoke-test outputs
+__pycache__/
+**/__pycache__/
+*.pyc
 logs/interface.log
 logs/.timeout
 memory/current_prompt.txt
 memory/current_response.txt
 state.json
+tissdb_audit.log
