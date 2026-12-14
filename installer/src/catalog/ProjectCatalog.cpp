@@ -613,6 +613,12 @@ std::vector<ProjectSpec> buildProjectCatalog() {
         list.push_back(std::move(p));
     }
 
+    for (auto& proj : list) {
+        if (proj.repoUrl.empty()) {
+            proj.repoUrl = "https://github.com/drtamarojgreen/" + proj.id + ".git";
+        }
+    }
+
     return list;
 }
 
