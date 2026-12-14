@@ -1,0 +1,90 @@
+# PrismQuanta Installer — Catalog & Sorrel Policy SDD Facts
+Situation: Verify all 19 quanta_* project definitions, binary uniqueness, and sorrel naming rules
+
+Scenario: Catalog registers all 19 quanta_* projects with zero binary collisions and strict sorrel rules
+Spec: installer/README.md; 19-project catalog and glia_sorrel/lista_sorrel exclusivity
+Card: catalog_summary
+Expect ProjectCount = 19
+Expect UniqueProjectIds = 19
+Expect DuplicateBinaryCount = 0
+Expect WindowsSupportedCount = 15
+Expect LinuxSupportedCount = 18
+Expect SorrelBinaries = quanta_glia:glia_sorrel,quanta_lista:lista_sorrel
+
+Scenario: QuantaGlia registers glia, glia_sorrel, and visionlint cross-platform
+Spec: installer/README.md; glia_sorrel naming policy
+Card: catalog_project_contract
+Is ProjectId = quanta_glia
+Expect Found = yes
+Expect PlatformBadge = ALL
+Expect TargetBinaries = glia,glia_sorrel,visionlint
+Expect HasSorrel = yes
+
+Scenario: QuantaLista registers quantalista, lista_sorrel, and optional libpq targets as POSIX-only
+Spec: installer/README.md; lista_sorrel naming policy
+Card: catalog_project_contract
+Is ProjectId = quanta_lista
+Expect Found = yes
+Expect PlatformBadge = POSIX
+Expect TargetBinaries = quantalista,lista_sorrel,quantalista-tui,quantalista-bridge
+Expect HasSorrel = yes
+
+Scenario: QuantaEthos excludes sorrel binary to prevent collision
+Spec: installer/README.md; strict sorrel exclusion for quanta_ethos
+Card: catalog_project_contract
+Is ProjectId = quanta_ethos
+Expect Found = yes
+Expect PlatformBadge = ALL
+Expect TargetBinaries = quanta_ethos,prismquanta
+Expect HasSorrel = no
+
+Scenario: QuantaHaba excludes sorrel binary to prevent collision
+Spec: installer/README.md; strict sorrel exclusion for quanta_haba
+Card: catalog_project_contract
+Is ProjectId = quanta_haba
+Expect Found = yes
+Expect PlatformBadge = ALL
+Expect TargetBinaries = cli_editor,haba-converter,gui_editor
+Expect HasSorrel = no
+
+Scenario: QuantaSensa is classified strictly Linux-only due to inotify
+Spec: installer/README.md; OS compatibility classification
+Card: catalog_project_contract
+Is ProjectId = quanta_sensa
+Expect Found = yes
+Expect PlatformBadge = LINUX
+Expect TargetBinaries = parent_controller
+Expect HasSorrel = no
+
+Scenario: QuantaPie is classified strictly Windows-only due to Win32 Console API
+Spec: installer/README.md; OS compatibility classification
+Card: catalog_project_contract
+Is ProjectId = quanta_pie
+Expect Found = yes
+Expect PlatformBadge = WIN
+Expect TargetBinaries = quanta_pie
+Expect HasSorrel = no
+
+Scenario: QuantaGlia installs data/rules.xml to both share dir and user .glia home
+Spec: installer/README.md; companion runtime data assets
+Card: catalog_project_assets
+Is ProjectId = quanta_glia
+Expect AssetCount = 1
+Expect DestPaths = rules.xml
+Expect ExtraHomePaths = .glia/rules.xml
+
+Scenario: QuantaAlarma installs XML governance data directory
+Spec: installer/README.md; companion runtime data assets
+Card: catalog_project_assets
+Is ProjectId = quanta_alarma
+Expect AssetCount = 1
+Expect DestPaths = data
+Expect ExtraHomePaths =
+
+Scenario: QuantaLista installs PostgreSQL schema asset
+Spec: installer/README.md; companion runtime data assets
+Card: catalog_project_assets
+Is ProjectId = quanta_lista
+Expect AssetCount = 1
+Expect DestPaths = schema.sql
+Expect ExtraHomePaths =
