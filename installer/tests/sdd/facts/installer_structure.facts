@@ -1,0 +1,58 @@
+# PrismQuanta Installer — Structure, Portability & Zero-WSL Hygiene SDD Facts
+Situation: Verify installer repository structure, cross-platform build wiring, header hygiene, and absence of WSL
+
+Scenario: Windows native backend source exists and is non-empty
+Spec: installer/README.md; native Windows backend
+Card: installer_file_exists
+Is Path = installer/src/platform/PlatformWindows.cpp
+Expect Exists = yes
+Expect NonEmpty = yes
+
+Scenario: Linux/POSIX native backend source exists and is non-empty
+Spec: installer/README.md; native Linux backend
+Card: installer_file_exists
+Is Path = installer/src/platform/PlatformPosix.cpp
+Expect Exists = yes
+Expect NonEmpty = yes
+
+Scenario: CMakeLists.txt wires both Windows and POSIX platform backends
+Spec: installer/README.md; cross-platform CMake build
+Card: installer_build_wires_both_platforms
+Is Path = installer/CMakeLists.txt
+Expect WiresWindows = yes
+Expect WiresPosix = yes
+
+Scenario: Makefile wires both Windows and POSIX platform backends
+Spec: installer/README.md; cross-platform Makefile build
+Card: installer_build_wires_both_platforms
+Is Path = installer/Makefile
+Expect WiresWindows = yes
+Expect WiresPosix = yes
+
+Scenario: Installer source code contains zero WSL references (Windows stays strictly native-only)
+Spec: user requirement; keep Windows native-only without WSL
+Card: installer_source_no_pattern
+Is Dir = installer/src
+Is Pattern = \bwsl(\.exe)?\b
+Expect MatchCount = 0
+
+Scenario: Installer source tree contains no unresolved git merge conflict markers
+Spec: repository hygiene; clean source files
+Card: installer_source_no_pattern
+Is Dir = installer/src
+Is Pattern = ^<<<<<<<
+Expect MatchCount = 0
+
+Scenario: Every header file in installer/src maintains an include guard
+Spec: C++ header hygiene
+Card: installer_headers_guarded
+Is Dir = installer/src
+Expect HasHeaders = yes
+Expect UnguardedCount = 0
+
+Scenario: Installer source tree contains no compiled binary artifacts
+Spec: repository hygiene; no compiled binaries in source tree
+Card: installer_no_forbidden_binaries
+Is Dir = installer/src
+Is ForbiddenExtensions = .exe,.o,.obj,.a,.so,.dll,.dylib
+Expect ForbiddenCount = 0
