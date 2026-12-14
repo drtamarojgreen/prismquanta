@@ -11,7 +11,7 @@ namespace pq::tui {
 
 namespace {
 
-constexpr int kBaseOptionRows = 6; // binDir, addToPath, release, cleanTemp, runTests, parallelJobs
+constexpr int kBaseOptionRows = 7; // binDir, addToPath, release, cleanTemp, autoClone, runTests, parallelJobs
 
 std::string joinBinaries(const std::vector<pq::catalog::BinaryTarget>& targets) {
     std::ostringstream oss;
@@ -469,7 +469,7 @@ void InstallerTui::handleOptionsKey(const pq::platform::KeyEvent& ev) {
     }
 
     // Parallel jobs left/right or -/+
-    if (optionCursor_ == 5) {
+    if (optionCursor_ == 6) {
         if (ev.type == K::Left || (ev.type == K::Char && ev.ch == '-')) {
             if (config_.parallelJobs > 1) --config_.parallelJobs;
             return;
@@ -516,8 +516,10 @@ void InstallerTui::handleOptionsKey(const pq::platform::KeyEvent& ev) {
         } else if (optionCursor_ == 3) {
             config_.cleanTempBuild = !config_.cleanTempBuild;
         } else if (optionCursor_ == 4) {
-            config_.runTests = !config_.runTests;
+            config_.autoCloneMissing = !config_.autoCloneMissing;
         } else if (optionCursor_ == 5) {
+            config_.runTests = !config_.runTests;
+        } else if (optionCursor_ == 6) {
             config_.parallelJobs = probe_.recommendedParallelJobs();
             toastMessage_ = "Reset workers to RAM-safe auto (" + std::to_string(config_.parallelJobs) + ").";
         } else {
@@ -768,6 +770,7 @@ void InstallerTui::renderOptionsTab(TerminalScreen& scr, int topRow, int bottomR
         std::string(" ") + (config_.addToPath ? "[x]" : "[ ]") + " Add to PATH:         " + pathState,
         std::string(" ") + (config_.releaseBuild ? "[x]" : "[ ]") + " Release mode (-O2):  Smaller binaries (~25-50 MB vs ~150 MB Debug)",
         std::string(" ") + (config_.cleanTempBuild ? "[x]" : "[ ]") + " Clean temp dirs:     Delete .o/build dirs per project (~100 MB peak)",
+        std::string(" ") + (config_.autoCloneMissing ? "[x]" : "[ ]") + " Auto-clone repos:    Shallow-clone missing quanta_* repos via git",
         std::string(" ") + (config_.runTests ? "[x]" : "[ ]") + " Run tests:           Execute test suites before install (+5-15 min)",
         " Parallel workers:        " + std::to_string(config_.parallelJobs) +
             "  (RAM-safe auto: " + std::to_string(probe_.recommendedParallelJobs()) +
