@@ -1,218 +1,225 @@
-// quantaporto_interface.cpp
-// QuantaPorto - Offline Autonomous LLM Scheduler with Logging
-// This C++ application acts as a high-level task scheduler for the QuantaPorto framework.
-// It operates in a continuous loop, polling for tasks, checking for timeouts, and
-// executing the LLM pipeline via shell scripts.
+// prismquanta_interface.cpp
+// PrismQuanta - Offline Autonomous LLM Scheduler with Governance & Logging
 
-#include <iostream>
-#include <fstream>
-#include <filesystem>
+#include "Config.h"
+#include "pq_daemon.h"
+
 #include <chrono>
+#include <cstdlib>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <map>
+#include <string>
 #include <thread>
-#include <cstdlib> // For std::system
-#include <ctime>   // For std::ctime
-#include <map>
 #include <vector>
-#include <string> // For std::string
-#include <map>
 
 namespace fs = std::filesystem;
 
-// --- Configuration ---
-// All paths are relative to the project root directory where the executable is run.
+namespace {
 
-// A map to hold the configuration values
-std::map<std::string, std::string> config;
+struct InterfaceSettings {
+    std::string logFile = "logs/interface.log";
+    std::string promptFile = "prompts/input_prompt.txt";
+    std::string timeoutMarker = "logs/.timeout";
+    std::string rulesFile = "config/rules.txt";
+    std::string priorityFile = "config/priorities.txt";
+    std::string tasksXmlFile = "rules/pql_sample.xml";
+    int pollIntervalSec = 60;
+    int timeoutDurationSec = 7200;
+    int maxRetries = 3;
+};
 
-// Function to load configuration from a file
-void load_config(const std::string& filename) {
-    std::ifstream file(filename);
-    if (!file.is_open()) {
-        std::cerr << "Error: Could not open config file: " << filename << std::endl;
-        return;
-    }
-
-    std::string line;
-    while (std::getline(file, line)) {
-        // Skip comments and empty lines
-        if (line.empty() || line[0] == '#') {
-            continue;
-        }
-
-        // Find the position of the equals sign
-        size_t equals_pos = line.find('=');
-        if (equals_pos != std::string::npos) {
-            // Extract key and value
-            std::string key = line.substr(0, equals_pos);
-            std::string value = line.substr(equals_pos + 1);
-
-            // Trim leading/trailing whitespace from key and value
-            key.erase(0, key.find_first_not_of(" \t\n\r\f\v"));
-            key.erase(key.find_last_not_of(" \t\n\r\f\v") + 1);
-            value.erase(0, value.find_first_not_of(" \t\n\r\f\v"));
-            value.erase(value.find_last_not_of(" \t\n\r\f\v") + 1);
-
-            // Store in the config map
-            config[key] = value;
-        }
-    }
-
-    file.close();
-}
-
-// --- Utility Functions ---
-
-/**
- * @brief Writes a log entry to the LOG_FILE with a timestamp.
- *        Creates the log directory if it doesn't exist.
- * @param entry The string message to log.
- */
-void write_log(const std::string& entry) {
-    // Ensure the log directory exists before attempting to write.
-    fs::path log_path(LOG_FILE);
-    if (!fs::exists(log_path.parent_path())) {
-        fs::create_directories(log_path.parent_path());
-    }
-
-    std::ofstream log(LOG_FILE, std::ios_base::app);
+std::string formatCurrentTime() {
     auto now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
-    // std::ctime adds a newline, so we remove it to keep the format clean.
-    std::string time_str = std::ctime(&now);
-    time_str.pop_back();
-    log << "[" << time_str << "] " << entry << "\n";
+    std::tm tmBuf{};
+#ifdef _WIN32
+    localtime_s(&tmBuf, &now);
+#else
+    localtime_r(&now, &tmBuf);
+#endif
+    char buf[32];
+    std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", &tmBuf);
+    return std::string(buf);
 }
 
-/**
- * @brief Loads task priorities from the PRIORITY_FILE.
- * @note This function's logic assumes a 'task_name priority_level' format in the file,
- *       which does not match the current content of priorities.txt. This needs revision
- *       to align with the project's goals for scheduling.
- * @return A map of task names to their integer priority.
- */
-std::map<std::string, int> load_priorities() {
-    write_log("Loading priorities from " + PRIORITY_FILE + "...");
-    std::map<std::string, int> priorities;
-    std::ifstream in(PRIORITY_FILE);
-    if (!in) {
-        write_log("ERROR: Could not open priority file: " + PRIORITY_FILE);
-        return priorities;
+void writeLog(const InterfaceSettings& settings, const std::string& entry) {
+    std::error_code ec;
+    fs::path logPath(settings.logFile);
+    if (logPath.has_parent_path() && !fs::exists(logPath.parent_path(), ec)) {
+        fs::create_directories(logPath.parent_path(), ec);
     }
-    std::string task;
-    int priority;
-    // WARNING: This parsing logic is incompatible with the current `priorities.txt` format.
-    while (in >> task >> priority) {
-        priorities[task] = priority;
+    std::ofstream log(settings.logFile, std::ios_base::app);
+    if (log.is_open()) {
+        log << "[" << formatCurrentTime() << "] " << entry << "\n";
     }
-    write_log("Loaded " + std::to_string(priorities.size()) + " priority items.");
-    return priorities;
 }
 
-/**
- * @brief Loads behavioral rules from the RULES_FILE.
- * @note This function reads a plain text file line-by-line. It must be updated
- *       to parse the XML structure of rules.xml using a proper XML library.
- * @return A vector of strings, where each string is a line from the file.
- */
-std::vector<std::string> load_rules() {
-    write_log("Loading rules from " + RULES_FILE + "...");
-    std::vector<std::string> rules;
-    std::ifstream in(RULES_FILE);
-    if (!in) {
-        write_log("ERROR: Could not open rules file: " + RULES_FILE);
-        return rules;
+bool isInTimeout(const InterfaceSettings& settings) {
+    std::error_code ec;
+    if (!fs::exists(settings.timeoutMarker, ec)) {
+        return false;
     }
-    std::string line;
-    // WARNING: This parsing logic is incorrect for an XML file.
-    while (std::getline(in, line)) {
-        rules.push_back(line);
+
+    auto lastModified = fs::last_write_time(settings.timeoutMarker, ec);
+    if (ec) {
+        return false;
     }
-    write_log("Loaded " + std::to_string(rules.size()) + " rules.");
-    return rules;
-}
-
-/**
- * @brief Checks if the system is currently in a timeout period.
- *        A timeout is active if the TIMEOUT_MARKER file exists and is recent.
- * @return True if in timeout, false otherwise.
- */
-bool in_timeout() {
-    if (!fs::exists(TIMEOUT_MARKER)) return false;
-
-    auto last_modified = fs::last_write_time(TIMEOUT_MARKER);
     auto now = fs::file_time_type::clock::now();
-    auto diff = std::chrono::duration_cast<std::chrono::seconds>(now - last_modified).count();
+    auto diff = std::chrono::duration_cast<std::chrono::seconds>(now - lastModified).count();
 
-    bool timed_out = diff < TIMEOUT_DURATION_SEC;
-    if (timed_out) {
-        write_log("Timeout marker active. Skipping task execution.");
-    } else {
-        // If timeout has expired, remove the marker file.
-        fs::remove(TIMEOUT_MARKER);
-        write_log("Timeout expired. Removing marker file.");
+    if (diff < settings.timeoutDurationSec) {
+        writeLog(settings, "Timeout marker active. Skipping task execution.");
+        return true;
     }
-    return timed_out;
+    fs::remove(settings.timeoutMarker, ec);
+    writeLog(settings, "Timeout expired. Removed timeout marker.");
+    return false;
 }
 
-/**
- * @brief Creates or updates the timeout marker file to the current time.
- */
-void set_timeout() {
-    std::ofstream out(TIMEOUT_MARKER);
-    out << "timeout";
-    write_log("Timeout marker updated.");
-}
-
-/**
- * @brief Executes the main LLM pipeline script.
- * @note This is a placeholder implementation. The system call should be updated to
- *       dynamically select a task and chain the `generate_prompt.sh` and `run_llm.sh`
- *       scripts as per the project plan.
- */
-void run_pipeline() {
-    write_log("Running pipeline script...");
-    // TODO: Replace this with a dynamic command.
-    // Example of a future, more dynamic command:
-    // std::string command = "echo 'Document content...' | ./scripts/generate_prompt.sh summarize-quantaporto | ./scripts/run_llm.sh";
-    int status = std::system(("bash scripts/run_task.sh " + PROMPT_FILE).c_str());
-    if (status != 0) {
-        write_log("Pipeline execution failed. Exit code: " + std::to_string(status));
-        set_timeout();
-    } else {
-        write_log("Pipeline executed successfully.");
+void activateTimeout(const InterfaceSettings& settings) {
+    std::error_code ec;
+    fs::path markerPath(settings.timeoutMarker);
+    if (markerPath.has_parent_path()) {
+        fs::create_directories(markerPath.parent_path(), ec);
     }
+    std::ofstream out(settings.timeoutMarker, std::ios::trunc);
+    if (out.is_open()) {
+        out << "timeout " << formatCurrentTime() << "\n";
+    }
+    writeLog(settings, "Timeout marker activated.");
 }
 
-int main() {
-    // Load the configuration from the environment file
-    load_config("config/environment.txt");
+InterfaceSettings buildSettingsFromConfig(const Config& config) {
+    InterfaceSettings s;
+    if (auto v = config.getString("LOG_FILE")) s.logFile = *v;
+    if (auto v = config.getString("PROMPT_FILE")) s.promptFile = *v;
+    if (auto v = config.getString("TIMEOUT_MARKER")) s.timeoutMarker = *v;
+    if (auto v = config.getString("RULES_FILE")) s.rulesFile = *v;
+    if (auto v = config.getString("PRIORITY_FILE")) s.priorityFile = *v;
+    if (auto v = config.getString("TASKS_XML_FILE")) {
+        if (fs::exists(*v)) {
+            s.tasksXmlFile = *v;
+        }
+    }
+    if (auto v = config.getInt("POLL_INTERVAL_SEC")) s.pollIntervalSec = (*v > 0) ? *v : 60;
+    if (auto v = config.getInt("TIMEOUT_DURATION_SEC")) s.timeoutDurationSec = (*v > 0) ? *v : 7200;
+    return s;
+}
 
-    // Get the configuration values from the map
-    const std::string LOG_FILE = config["LOG_FILE"];
-    const std::string PROMPT_FILE = config["PROMPT_FILE"];
-    const std::string TIMEOUT_MARKER = config["TIMEOUT_MARKER"];
-    const std::string RULES_FILE = config["RULES_FILE"];
-    const std::string PRIORITY_FILE = config["PRIORITY_FILE"];
-    const int POLL_INTERVAL_SEC = std::stoi(config["POLL_INTERVAL_SEC"]);
-    const int TIMEOUT_DURATION_SEC = std::stoi(config["TIMEOUT_DURATION_SEC"]);
+bool runScheduledCycle(const Config& config,
+                       const InterfaceSettings& settings,
+                       const std::string& taskIdFilter) {
+    writeLog(settings, "Starting scheduled PrismQuanta execution cycle.");
 
-    std::cout << "QuantaPorto Task Manager Initialized.\n";
-    write_log("Interface startup initiated.");
+    const auto priorities = loadPriorityTable(settings.priorityFile);
+    writeLog(settings, "Loaded " + std::to_string(priorities.size()) + " task priorities from " + settings.priorityFile);
 
-    // NOTE: The loaded rules and priorities are not currently used in the main loop.
-    auto rules = load_rules();
-    auto priorities = load_priorities();
+    RuleEngine ruleCheck(config);
+    if (ruleCheck.rules().empty()) {
+        ruleCheck.loadRulesFile(settings.rulesFile);
+    }
+    writeLog(settings, "Loaded " + std::to_string(ruleCheck.rules().size()) + " governance rules from " + settings.rulesFile);
+
+    Scheduler scheduler(config);
+    scheduler.setTasksFile(settings.tasksXmlFile);
+    scheduler.setRulesFile(settings.rulesFile);
+    scheduler.setMaxRetries(settings.maxRetries);
+    if (!taskIdFilter.empty()) {
+        scheduler.setTaskIdFilter(taskIdFilter);
+    }
+
+    const SchedulerSummary summary = scheduler.execute();
+    writeLog(settings,
+             "Cycle complete: processed=" + std::to_string(summary.tasksProcessed) +
+                 " succeeded=" + std::to_string(summary.tasksSucceeded) +
+                 " failed=" + std::to_string(summary.tasksFailed) +
+                 " retries=" + std::to_string(summary.reflectionRetries));
+
+    if (summary.tasksFailed > 0) {
+        activateTimeout(settings);
+        return false;
+    }
+    return true;
+}
+
+void printUsage() {
+    std::cout << "Usage: prismquanta_interface [OPTIONS]\n"
+              << "  --config FILE      Path to environment.txt (default: environment.txt)\n"
+              << "  --run-pql-task F   Run tasks from a specific PQL XML file\n"
+              << "  --task-id ID       Run only the specified task ID\n"
+              << "  --once             Run one scheduling cycle and exit\n"
+              << "  -h, --help         Show help\n";
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    std::string configPath = "environment.txt";
+    std::string tasksOverride;
+    std::string taskIdFilter;
+    bool runOnce = false;
+
+    for (int i = 1; i < argc; ++i) {
+        std::string arg = argv[i];
+        auto needVal = [&](const std::string& flag) -> std::string {
+            if (i + 1 >= argc) {
+                std::cerr << "Missing value for " << flag << std::endl;
+                std::exit(2);
+            }
+            return argv[++i];
+        };
+        if (arg == "-h" || arg == "--help") {
+            printUsage();
+            return 0;
+        } else if (arg == "--config") {
+            configPath = needVal(arg);
+        } else if (arg == "--run-pql-task") {
+            tasksOverride = needVal(arg);
+            runOnce = true;
+        } else if (arg == "--task-id") {
+            taskIdFilter = needVal(arg);
+        } else if (arg.rfind("--task-id=", 0) == 0) {
+            taskIdFilter = arg.substr(10);
+        } else if (arg == "--once") {
+            runOnce = true;
+        } else {
+            std::cerr << "Unknown option: " << arg << std::endl;
+            printUsage();
+            return 2;
+        }
+    }
+
+    Config config;
+    if (!config.load(configPath)) {
+        std::cerr << "Error: Could not load configuration from " << configPath << std::endl;
+        return 1;
+    }
+
+    InterfaceSettings settings = buildSettingsFromConfig(config);
+    if (!tasksOverride.empty()) {
+        settings.tasksXmlFile = tasksOverride;
+    }
+
+    std::cout << "PrismQuanta Task Interface Initialized." << std::endl;
+    writeLog(settings, "Interface startup initiated.");
+
+    if (runOnce) {
+        if (isInTimeout(settings)) {
+            std::cout << "System is in timeout; cycle skipped." << std::endl;
+            return 0;
+        }
+        return runScheduledCycle(config, settings, taskIdFilter) ? 0 : 1;
+    }
 
     while (true) {
-        write_log("Polling loop triggered.");
-
-        if (in_timeout()) {
-            write_log("System is in timeout. Awaiting next poll...");
+        writeLog(settings, "Polling loop triggered.");
+        if (isInTimeout(settings)) {
+            writeLog(settings, "System is in timeout. Awaiting next poll.");
         } else {
-            run_pipeline();
+            runScheduledCycle(config, settings, taskIdFilter);
         }
-
-        std::this_thread::sleep_for(std::chrono::seconds(POLL_INTERVAL_SEC));
+        std::this_thread::sleep_for(std::chrono::seconds(settings.pollIntervalSec));
     }
-
-    return 0;
 }
