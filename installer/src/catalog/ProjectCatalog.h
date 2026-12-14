@@ -68,6 +68,7 @@ struct ProjectSpec {
     std::string id;
     std::string displayName;
     std::string summary;
+    std::string repoUrl;
     PlatformSupport platform = PlatformSupport::CrossPlatform;
     BuildMethod buildMethod = BuildMethod::DirectCompile;
     std::string cppStd = "17";
