@@ -192,9 +192,13 @@ ProjectEligibility evaluateProjectEligibility(const pq::catalog::ProjectSpec& pr
     }
 
     if (!e.repoPresent) {
-        e.statusBadge = "NO REPO";
-        e.detailReason = "Directory '" + proj.id + "' not found under " + probe.workspaceRoot;
-        return e;
+        if (config.autoCloneMissing && !probe.gitPath.empty() && !proj.repoUrl.empty()) {
+            e.willClone = true;
+        } else {
+            e.statusBadge = "NO REPO";
+            e.detailReason = "Directory '" + proj.id + "' not found under " + probe.workspaceRoot;
+            return e;
+        }
     }
 
     // Check required project dependencies (including optional-gated project deps like libpq/openssl for quanta_serene)
@@ -243,8 +247,16 @@ ProjectEligibility evaluateProjectEligibility(const pq::catalog::ProjectSpec& pr
         return e;
     }
 
-    e.statusBadge = e.alreadyInstalled ? "INSTALLED" : "READY";
-    e.detailReason = proj.notes;
+    if (e.alreadyInstalled) {
+        e.statusBadge = "INSTALLED";
+    } else if (e.willClone) {
+        e.statusBadge = "WILL CLONE";
+    } else {
+        e.statusBadge = "READY";
+    }
+    e.detailReason = e.willClone
+                         ? ("Will shallow-clone from " + proj.repoUrl + ". " + proj.notes)
+                         : proj.notes;
     return e;
 }
 
@@ -348,7 +360,7 @@ bool buildAndInstallSingleProject(const pq::catalog::ProjectSpec& proj,
         }
     };
 
-    setStatus(BuildPhase::Building, "Compiling " + proj.displayName + "...");
+    setStatus(BuildPhase::Building, "Preparing " + proj.displayName + "...");
     logLine("=== [" + proj.id + "] Starting build (" + proj.displayName + ") ===");
 
     auto runStep = [&](const std::string& cmd, const std::string& workDir) -> bool {
@@ -373,6 +385,46 @@ bool buildAndInstallSingleProject(const pq::catalog::ProjectSpec& proj,
         }
         return true;
     };
+
+    if (!fs::is_directory(repoDir, ec)) {
+        if (!config.autoCloneMissing || proj.repoUrl.empty()) {
+            out.phase = BuildPhase::Failed;
+            out.message = "Repository directory missing and auto-clone disabled.";
+            cleanupTemp();
+            finishTimer();
+            return false;
+        }
+        if (!config.dryRun) {
+            fs::create_directories(fs::path(probe.workspaceRoot), ec);
+        }
+        setStatus(BuildPhase::Building, "Cloning " + proj.id + "...");
+        const std::string gitBin = probe.gitPath.empty() ? "git" : probe.gitPath;
+        const std::string cloneCmd = quoteShellArg(gitBin) + " clone --depth 1 " +
+                                     quoteShellArg(proj.repoUrl) + " " +
+                                     quoteShellArg(repoDir.string());
+        if (!runStep(cloneCmd, config.dryRun ? "" : probe.workspaceRoot)) {
+            cleanupTemp();
+            finishTimer();
+            return false;
+        }
+        if (config.dryRun) {
+            for (const auto& t : elig.activeTargets) {
+                std::string binFileName = t.installName + ext;
+                logLine("[" + proj.id + "] (dry-run) build and install " + binFileName + " -> " + (binDir / binFileName).string());
+                outRecord.binaries.push_back(binFileName);
+                out.installedBinaries.push_back(binFileName);
+            }
+            outRecord.projectId = proj.id;
+            outRecord.installedAt = currentIsoTimestamp();
+            finishTimer();
+            out.phase = BuildPhase::Installed;
+            out.message = "Dry-run clone and install planned.";
+            setStatus(BuildPhase::Installed, out.message);
+            return true;
+        }
+    }
+
+    setStatus(BuildPhase::Building, "Compiling " + proj.displayName + "...");
 
     std::vector<std::pair<std::string, fs::path>> builtBinaries; // (installName, builtPath)
 
