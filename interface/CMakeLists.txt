@@ -1,31 +1,42 @@
-# CMakeLists.txt for the QuantaPorto C++ Interface
-
-# Specify the minimum version of CMake required.
 cmake_minimum_required(VERSION 3.15)
+project(PrismQuantaInterface CXX)
 
-# Define the project name and specify C++ as the language.
-project(QuantaPortoInterface CXX)
-
-# Set the C++ standard to C++17. This gives us access to modern features
-# like std::filesystem and structured bindings, which will be useful.
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 
-# Gather all source and header files
-set(SOURCES
-    quantaporto_interface.cpp
+add_library(pq_interface_lib STATIC
     Config.cpp
+    pq_daemon_core.cpp
+)
+target_include_directories(pq_interface_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+
+if(MSVC)
+    target_compile_options(pq_interface_lib PRIVATE /W4)
+else()
+    target_compile_options(pq_interface_lib PRIVATE -Wall -Wextra)
+endif()
+
+add_executable(prismquanta_interface prismquanta_interface.cpp)
+target_link_libraries(prismquanta_interface PRIVATE pq_interface_lib)
+
+add_executable(pq_daemon pq_daemon.cpp)
+target_link_libraries(pq_daemon PRIVATE pq_interface_lib)
+
+enable_testing()
+add_executable(interface_unit_tests test_interface.cpp)
+target_link_libraries(interface_unit_tests PRIVATE pq_interface_lib)
+add_test(
+    NAME interface_unit_tests
+    COMMAND interface_unit_tests ${CMAKE_CURRENT_SOURCE_DIR}/..
 )
 
-# Define the executable target for our application.
-add_executable(quantaporto_interface ${SOURCES})
-
-# --- Library Dependencies (Placeholders) ---
-# As we build out the application, we will add library dependencies here.
-#
-# Example for finding and linking an XML parsing library:
-# find_package(PugiXML REQUIRED)
-# target_link_libraries(quantaporto_interface PRIVATE PugiXML::pugixml)
-#
-# Example for linking against a local llama.cpp build:
-# target_link_libraries(quantaporto_interface PRIVATE /path/to/libllama.a)
+add_custom_target(clean-artifacts
+    COMMAND ${CMAKE_COMMAND} -E rm -rf
+        $<TARGET_FILE:prismquanta_interface>
+        $<TARGET_FILE:pq_daemon>
+        $<TARGET_FILE:interface_unit_tests>
+        $<TARGET_FILE:pq_interface_lib>
+        ${CMAKE_BINARY_DIR}/Testing
+    COMMENT "Removing compiled interface binaries, libraries, and test logs"
+)
