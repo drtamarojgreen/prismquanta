@@ -88,3 +88,9 @@ Is ProjectId = quanta_lista
 Expect AssetCount = 1
 Expect DestPaths = schema.sql
 Expect ExtraHomePaths =
+
+Scenario: Every catalog project defines a valid GitHub clone URL for auto-cloning on fresh machines
+Spec: install.sh; automatic repository cloning
+Card: catalog_repo_urls_valid
+Expect ProjectCount = 19
+Expect ValidGitUrlCount = 19
