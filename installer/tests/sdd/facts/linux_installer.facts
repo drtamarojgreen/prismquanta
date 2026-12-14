@@ -1,0 +1,128 @@
+# PrismQuanta Linux Native Installer SDD Facts
+Situation: Verify native Linux installer shell-profile PATH management, project gating, and package prompts
+
+Scenario: Linux shell profile updater adds ~/.quanta/bin idempotently and removes it cleanly
+Spec: installer/README.md; check-first POSIX shell profile PATH management
+Card: installer_linux_profile_policy
+Is InitialProfile = # user bashrc
+Is BinDir = /home/dev/.quanta/bin
+Expect FirstAlreadyPresent = no
+Expect SecondAlreadyPresent = yes
+Expect Idempotent = yes
+Expect ContainsBlock = yes
+Expect RemovedChanged = yes
+Expect BlockGoneAfterRemove = yes
+
+Scenario: Linux shell profile updater detects pre-existing manual PATH export and makes no duplicate block
+Spec: installer/README.md; check-first POSIX shell profile PATH management
+Card: installer_linux_profile_policy
+Is InitialProfile = export PATH="/home/dev/.quanta/bin:$PATH"
+Is BinDir = /home/dev/.quanta/bin
+Expect FirstAlreadyPresent = yes
+Expect SecondAlreadyPresent = yes
+Expect Idempotent = yes
+Expect ContainsBlock = no
+Expect RemovedChanged = no
+Expect BlockGoneAfterRemove = yes
+
+Scenario: Linux installer rejects Windows-only quanta_pie
+Spec: installer/README.md; Linux platform filtering
+Card: installer_project_eligibility
+Is HostOs = linux
+Is ProjectId = quanta_pie
+Is InstalledDeps = cxx,cmake,make
+Is EnabledOptionalDeps =
+Expect Selectable = no
+Expect StatusBadge = WIN ONLY
+Expect ActiveTargets =
+Expect GatedCount = 0
+
+Scenario: Linux installer enables strictly Linux-only quanta_sensa
+Spec: installer/README.md; native Linux project support
+Card: installer_project_eligibility
+Is HostOs = linux
+Is ProjectId = quanta_sensa
+Is InstalledDeps = cxx
+Is EnabledOptionalDeps =
+Expect Selectable = yes
+Expect StatusBadge = READY
+Expect ActiveTargets = parent_controller
+Expect GatedCount = 0
+
+Scenario: Linux installer builds quantalista and lista_sorrel with zero external deps while gating libpq targets
+Spec: installer/README.md; lista_sorrel and optional libpq gating
+Card: installer_project_eligibility
+Is HostOs = linux
+Is ProjectId = quanta_lista
+Is InstalledDeps = cxx
+Is EnabledOptionalDeps =
+Expect Selectable = yes
+Expect StatusBadge = READY
+Expect ActiveTargets = quantalista,lista_sorrel
+Expect GatedCount = 2
+
+Scenario: Linux installer unlocks quantalista-tui and quantalista-bridge when libpq is installed and enabled
+Spec: installer/README.md; lista_sorrel and optional libpq gating
+Card: installer_project_eligibility
+Is HostOs = linux
+Is ProjectId = quanta_lista
+Is InstalledDeps = cxx,libpq
+Is EnabledOptionalDeps = libpq
+Expect Selectable = yes
+Expect StatusBadge = READY
+Expect ActiveTargets = quantalista,lista_sorrel,quantalista-tui,quantalista-bridge
+Expect GatedCount = 0
+
+Scenario: Linux installer enables quanta_synapse C++ tools kb_cli and kb_review
+Spec: installer/README.md; native Linux project support
+Card: installer_project_eligibility
+Is HostOs = linux
+Is ProjectId = quanta_synapse
+Is InstalledDeps = cxx,make
+Is EnabledOptionalDeps =
+Expect Selectable = yes
+Expect StatusBadge = READY
+Expect ActiveTargets = kb_cli,kb_review
+Expect GatedCount = 0
+
+Scenario: Linux tissdb links against -latomic and -lpthread
+Spec: installer/README.md; cross-platform tissdb link flags
+Card: catalog_target_link_flags
+Is ProjectId = quanta_tissu
+Is BinaryName = tissdb
+Is Os = linux
+Expect Found = yes
+Expect LinkLibs = -latomic,-lpthread
+
+Scenario: Linux apt package prompt provides libpq-dev for missing PostgreSQL headers
+Spec: installer/README.md; missing package prompts on Debian/Ubuntu
+Card: installer_package_prompt_command
+Is HostOs = linux
+Is PackageManager = apt
+Is Dependency = libpq
+Is RequiredToken = libpq-dev
+Expect HasInstallCommand = yes
+Expect ContainsToken = yes
+Expect HasManualHint = yes
+
+Scenario: Linux dnf package prompt provides openssl-devel, libcurl-devel, and libical-devel
+Spec: installer/README.md; missing package prompts on Fedora/RHEL
+Card: installer_package_prompt_command
+Is HostOs = linux
+Is PackageManager = dnf
+Is Dependency = net_crypto
+Is RequiredToken = libical-devel
+Expect HasInstallCommand = yes
+Expect ContainsToken = yes
+Expect HasManualHint = yes
+
+Scenario: Linux pacman package prompt provides qt5-base for optional Qt5 IDE
+Spec: installer/README.md; missing package prompts on Arch Linux
+Card: installer_package_prompt_command
+Is HostOs = linux
+Is PackageManager = pacman
+Is Dependency = qt5
+Is RequiredToken = qt5-base
+Expect HasInstallCommand = yes
+Expect ContainsToken = yes
+Expect HasManualHint = yes
