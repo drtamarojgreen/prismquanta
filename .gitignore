@@ -1,0 +1,35 @@
+# Build directories
+build/
+**/build/
+cmake-build-*/
+.objs/
+Testing/
+
+# Compiled binaries and object files
+*.exe
+*.out
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dll
+*.dylib
+*.pdb
+*.ilk
+
+# CMake / Ninja generated files
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CTestTestfile.cmake
+build.ninja
+.ninja_deps
+.ninja_log
+
+# Transient runtime and smoke-test outputs
+logs/interface.log
+logs/.timeout
+memory/current_prompt.txt
+memory/current_response.txt
+state.json
