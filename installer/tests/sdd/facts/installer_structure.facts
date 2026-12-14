@@ -56,3 +56,24 @@ Card: installer_no_forbidden_binaries
 Is Dir = installer/src
 Is ForbiddenExtensions = .exe,.o,.obj,.a,.so,.dll,.dylib
 Expect ForbiddenCount = 0
+
+Scenario: Curl-compatible Linux bootstrap script install.sh exists at repository root
+Spec: install.sh; fresh-machine curl bootstrapper
+Card: installer_file_exists
+Is Path = install.sh
+Expect Exists = yes
+Expect NonEmpty = yes
+
+Scenario: PowerShell Windows bootstrap script install.ps1 exists at repository root
+Spec: install.ps1; fresh-machine Windows bootstrapper
+Card: installer_file_exists
+Is Path = install.ps1
+Expect Exists = yes
+Expect NonEmpty = yes
+
+Scenario: Linux ecosystem Dockerfile exists at repository root
+Spec: Dockerfile; containerized Linux PrismQuanta ecosystem
+Card: installer_file_exists
+Is Path = Dockerfile
+Expect Exists = yes
+Expect NonEmpty = yes
