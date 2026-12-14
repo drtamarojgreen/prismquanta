@@ -1,0 +1,58 @@
+# PrismQuanta Installer — Resource Guard & Manifest Lifecycle SDD Facts
+Situation: Verify RAM-safe worker throttling, disk space guards, heavy ML warnings, and manifest uninstall lifecycle
+
+Scenario: Low-RAM host (1000 MB free on 8-thread CPU) throttles parallel builds to 1 worker
+Spec: installer/README.md; RAM-safe parallel worker throttling
+Card: installer_ram_safe_jobs
+Is CpuCores = 8
+Is FreeRamMb = 1000
+Expect SafeJobs = 1
+
+Scenario: Mid-RAM host (1486 MB free on 8-thread CPU) allows 2 parallel workers
+Spec: installer/README.md; RAM-safe parallel worker throttling
+Card: installer_ram_safe_jobs
+Is CpuCores = 8
+Is FreeRamMb = 1486
+Expect SafeJobs = 2
+
+Scenario: High-RAM 8-thread host caps parallel workers at 4
+Spec: installer/README.md; RAM-safe parallel worker throttling
+Card: installer_ram_safe_jobs
+Is CpuCores = 8
+Is FreeRamMb = 16384
+Expect SafeJobs = 4
+
+Scenario: Core zero-dependency selection fits comfortably within 1000 MB free disk
+Spec: installer/README.md; lightweight C++ binary disk footprint
+Card: installer_plan_resource_guard
+Is HostOs = windows
+Is FreeDiskMb = 1000
+Is SelectedProjects = quanta_alarma,quanta_glia,quanta_occipita,quanta_pulsa
+Is EnabledOptionalDeps =
+Expect SelectedProjects = 4
+Expect HeavyMlWarning = no
+Expect DiskInsufficient = no
+
+Scenario: Enabling quanta_porto heavy ML stack triggers heavy warning and blocks when free disk is 2000 MB
+Spec: installer/README.md; disk safety guard for heavy ML optional dependency
+Card: installer_plan_resource_guard
+Is HostOs = linux
+Is FreeDiskMb = 2000
+Is SelectedProjects = quanta_porto
+Is EnabledOptionalDeps = python_ml
+Expect SelectedProjects = 1
+Expect HeavyMlWarning = yes
+Expect DiskInsufficient = yes
+
+Scenario: Manifest records installed glia binaries including glia_sorrel and cleanly removes binaries and share assets on uninstall
+Spec: installer/README.md; manifest persistence and clean uninstall
+Card: installer_manifest_lifecycle
+Is ProjectId = quanta_glia
+Is Binaries = glia,glia_sorrel,visionlint
+Expect Saved = yes
+Expect HasBeforeUninstall = yes
+Expect BinCountBefore = 3
+Expect Uninstalled = yes
+Expect HasAfterUninstall = no
+Expect AnyBinaryRemaining = no
+Expect ShareDirRemaining = no
