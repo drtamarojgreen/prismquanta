@@ -19,6 +19,7 @@ struct InstallConfig {
     bool addToPath = true;       // Default checked; checks PATH first before adding
     bool releaseBuild = true;    // -O2 by default
     bool cleanTempBuild = true;  // Clean temp build dirs after each project
+    bool autoCloneMissing = true;// Shallow-clone missing quanta_* repos automatically via git
     bool runTests = false;
     bool dryRun = false;
     int parallelJobs = 2;
@@ -28,6 +29,7 @@ struct InstallConfig {
 struct ProjectEligibility {
     bool hostSupported = false;
     bool repoPresent = false;
+    bool willClone = false;
     bool depsSatisfied = false;
     bool alreadyInstalled = false;
     std::vector<pq::catalog::DependencyId> missingRequiredDeps;
@@ -37,7 +39,7 @@ struct ProjectEligibility {
     std::string detailReason;
 
     bool selectable() const {
-        return hostSupported && repoPresent && depsSatisfied && !activeTargets.empty();
+        return hostSupported && (repoPresent || willClone) && depsSatisfied && !activeTargets.empty();
     }
 };
 
