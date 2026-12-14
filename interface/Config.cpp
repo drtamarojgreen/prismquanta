@@ -1,4 +1,5 @@
 #include "Config.h"
+
 #include <fstream>
 #include <iostream>
 
@@ -13,24 +14,27 @@ bool Config::load(const std::string& configFile) {
 
     std::string line;
     while (std::getline(file, line)) {
-        // Skip comments and empty lines
         if (line.empty() || line[0] == '#') {
             continue;
         }
 
-        const auto equals_pos = line.find('=');
-        if (equals_pos != std::string::npos) {
-            std::string key = line.substr(0, equals_pos);
-            std::string value = line.substr(equals_pos + 1);
+        const auto equalsPos = line.find('=');
+        if (equalsPos != std::string::npos) {
+            std::string key = line.substr(0, equalsPos);
+            std::string value = line.substr(equalsPos + 1);
 
-            // Trim leading/trailing whitespace
-            const auto str_trim = [](std::string& s) {
-                s.erase(0, s.find_first_not_of(" \t\n\r\f\v"));
-                s.erase(s.find_last_not_of(" \t\n\r\f\v") + 1);
+            const auto strTrim = [](std::string& s) {
+                const size_t first = s.find_first_not_of(" \t\n\r\f\v");
+                if (first == std::string::npos) {
+                    s.clear();
+                    return;
+                }
+                const size_t last = s.find_last_not_of(" \t\n\r\f\v");
+                s = s.substr(first, last - first + 1);
             };
 
-            str_trim(key);
-            str_trim(value);
+            strTrim(key);
+            strTrim(value);
 
             if (!key.empty()) {
                 m_values[key] = value;
@@ -41,8 +45,10 @@ bool Config::load(const std::string& configFile) {
 }
 
 std::optional<std::string> Config::getString(const std::string& key) const {
-    if (auto it = m_values.find(key); it != m_values.end()) {
-        return it->second;
+    auto it = m_values.find(key);
+    if (it != m_values.end()) {
+        std::optional<std::string> result(it->second);
+        return result;
     }
     return std::nullopt;
 }
@@ -53,11 +59,12 @@ std::optional<int> Config::getInt(const std::string& key) const {
         return std::nullopt;
     }
     try {
-        return std::stoi(*valueStr);
-    } catch (const std::invalid_argument& ia) {
+        int parsed = std::stoi(*valueStr);
+        return parsed;
+    } catch (const std::invalid_argument&) {
         std::cerr << "Warning: Invalid integer format for key '" << key << "': " << *valueStr << std::endl;
         return std::nullopt;
-    } catch (const std::out_of_range& oor) {
+    } catch (const std::out_of_range&) {
         std::cerr << "Warning: Integer value out of range for key '" << key << "': " << *valueStr << std::endl;
         return std::nullopt;
     }
