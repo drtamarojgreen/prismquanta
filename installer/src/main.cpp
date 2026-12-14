@@ -36,6 +36,7 @@ void printUsage() {
         << "  --remove-path           With --uninstall-all, also remove bin-dir from persistent PATH\n"
         << "  --debug                 Build with -g instead of Release -O2\n"
         << "  --keep-temp             Keep temporary build directories after installing\n"
+        << "  --no-clone              Do not auto-clone missing quanta_* repositories\n"
         << "  --with-tests            Run project test suites before installing binaries\n"
         << "  --jobs N                Parallel build worker count (default: RAM-safe auto)\n"
         << "  --dry-run               Print commands and actions without modifying disk or PATH\n"
@@ -184,6 +185,8 @@ int main(int argc, char** argv) {
             config.releaseBuild = false;
         } else if (arg == "--keep-temp") {
             config.cleanTempBuild = false;
+        } else if (arg == "--no-clone") {
+            config.autoCloneMissing = false;
         } else if (arg == "--with-tests") {
             config.runTests = true;
         } else if (arg == "--dry-run") {
