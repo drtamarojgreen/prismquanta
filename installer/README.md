@@ -10,6 +10,41 @@ A native **Windows** and **Linux** zero-dependency C++17 terminal installer for 
 - **Probe, gate & install prompt:** Probes installed compilers, native dev libraries (`libpq`, OpenSSL/libcurl/libical, Qt5), and optional runtimes (Python, heavy ML stack, Node.js, R), gates dependent targets, and prompts to run the detected OS package manager (`apt-get`/`dnf`/`pacman`/`zypper` on Linux; `winget`/`choco`/`scoop`/MSYS2 on Windows).
 - **RAM & disk safety:** Auto-caps parallel workers by free RAM, defaults to Release (`-O2`), and cleans per-project temporary build directories automatically.
 
+## Quick Install on a Fresh Machine
+
+### Linux (`curl`)
+Clones `prismquanta` and the Linux `quanta_*` repositories locally into `~/.quanta/src`, builds `prismquanta_installer`, and launches the TUI (or installs non-interactively):
+```sh
+curl -fsSL https://raw.githubusercontent.com/drtamarojgreen/prismquanta/main/install.sh | sh
+
+# Non-interactive core install:
+curl -fsSL https://raw.githubusercontent.com/drtamarojgreen/prismquanta/main/install.sh | sh -s -- --install-core
+
+# Clone repositories only (no build):
+curl -fsSL https://raw.githubusercontent.com/drtamarojgreen/prismquanta/main/install.sh | sh -s -- --clone-only --workspace "$HOME/.quanta/src"
+```
+
+### Windows (PowerShell, native — no WSL)
+```powershell
+irm https://raw.githubusercontent.com/drtamarojgreen/prismquanta/main/install.ps1 | iex
+```
+
+### Linux Container (Docker)
+Build the entire Linux PrismQuanta ecosystem (18 Linux-compatible `quanta_*` projects + `pq_daemon` + `prismquanta_interface` + `prismquanta_installer`) in a multi-stage Debian container:
+```bash
+# Full Linux ecosystem
+docker build -t prismquanta:latest .
+
+# Core zero-dependency set only
+docker build --build-arg QUANTA_PROJECTS=core -t prismquanta:core .
+
+# Selected subset of projects
+docker build --build-arg QUANTA_PROJECTS=quanta_glia,quanta_alarma,quanta_tissu -t prismquanta:mini .
+
+# Run interactive shell with ~/.quanta/bin on PATH
+docker run --rm -it prismquanta:latest
+```
+
 ## Building
 
 ### Linux (Make or CMake)
