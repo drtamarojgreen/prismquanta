@@ -126,3 +126,19 @@ SDD_CARD(catalog_target_link_flags) {
     ctx.actual("Found", false);
     ctx.actual("LinkLibs", "");
 }
+
+SDD_CARD(catalog_repo_urls_valid) {
+    const auto& projects = pq::catalog::allProjects();
+    int withHttpsGitUrl = 0;
+    const std::string expectedPrefix = "https://github.com/drtamarojgreen/";
+    const std::string expectedSuffix = ".git";
+    for (const auto& p : projects) {
+        if (p.repoUrl.rfind(expectedPrefix, 0) == 0 &&
+            p.repoUrl.size() > expectedSuffix.size() &&
+            p.repoUrl.compare(p.repoUrl.size() - expectedSuffix.size(), expectedSuffix.size(), expectedSuffix) == 0) {
+            ++withHttpsGitUrl;
+        }
+    }
+    ctx.actual("ProjectCount", projects.size());
+    ctx.actual("ValidGitUrlCount", withHttpsGitUrl);
+}
