@@ -1,0 +1,149 @@
+# PrismQuanta Windows Native Installer SDD Facts (strictly native — no WSL)
+Situation: Verify native Windows installer defaults, check-first PATH policy, project gating, and package prompts
+
+Scenario: Default installer configuration uses ~/.quanta/bin, checks Add-to-PATH, Release mode, and temp cleanup
+Spec: installer/README.md; default configuration contract
+Card: installer_default_bin_dir
+Expect EndsWithQuantaBin = yes
+Expect AddToPathDefault = yes
+Expect ReleaseDefault = yes
+Expect CleanTempDefault = yes
+
+Scenario: Windows PATH check detects existing ~/.quanta/bin case-insensitively and avoids duplicating
+Spec: installer/README.md; check-first PATH behavior on Windows
+Card: installer_windows_path_policy
+Is InitialPath = C:\Windows\System32;C:\Users\Alice\.quanta\bin\;C:\Tools
+Is TargetDir = c:/users/alice/.quanta/bin
+Is RemoveDir = C:\Users\Alice\.quanta\bin
+Expect DetectedBefore = yes
+Expect AlreadyPresent = yes
+Expect PresentAfterAppend = yes
+Expect RemovedChanged = yes
+Expect PresentAfterRemove = no
+
+Scenario: Windows PATH appends ~/.quanta/bin when absent and removes it cleanly on uninstall
+Spec: installer/README.md; idempotent PATH add and uninstall removal on Windows
+Card: installer_windows_path_policy
+Is InitialPath = C:\Windows\System32;C:\Tools
+Is TargetDir = C:\Users\Alice\.quanta\bin
+Is RemoveDir = c:\users\alice\.quanta\bin\
+Expect DetectedBefore = no
+Expect AlreadyPresent = no
+Expect PresentAfterAppend = yes
+Expect RemovedChanged = yes
+Expect PresentAfterRemove = no
+
+Scenario: Windows native installer rejects Linux-only quanta_sensa (no WSL delegation)
+Spec: installer/README.md; Windows native-only scope
+Card: installer_project_eligibility
+Is HostOs = windows
+Is ProjectId = quanta_sensa
+Is InstalledDeps = cxx,cmake,make
+Is EnabledOptionalDeps =
+Expect Selectable = no
+Expect StatusBadge = LINUX ONLY
+Expect ActiveTargets =
+Expect GatedCount = 0
+
+Scenario: Windows native installer rejects POSIX-only quanta_lista (no WSL delegation)
+Spec: installer/README.md; Windows native-only scope
+Card: installer_project_eligibility
+Is HostOs = windows
+Is ProjectId = quanta_lista
+Is InstalledDeps = cxx,cmake,make,libpq
+Is EnabledOptionalDeps = libpq
+Expect Selectable = no
+Expect StatusBadge = LINUX ONLY
+Expect ActiveTargets =
+Expect GatedCount = 0
+
+Scenario: Windows native installer rejects POSIX-only quanta_porto and quanta_synapse
+Spec: installer/README.md; Windows native-only scope
+Card: installer_project_eligibility
+Is HostOs = windows
+Is ProjectId = quanta_synapse
+Is InstalledDeps = cxx,cmake,make
+Is EnabledOptionalDeps =
+Expect Selectable = no
+Expect StatusBadge = LINUX ONLY
+Expect ActiveTargets =
+Expect GatedCount = 0
+
+Scenario: Windows native installer enables Windows-only quanta_pie
+Spec: installer/README.md; native Windows projects
+Card: installer_project_eligibility
+Is HostOs = windows
+Is ProjectId = quanta_pie
+Is InstalledDeps = cxx
+Is EnabledOptionalDeps =
+Expect Selectable = yes
+Expect StatusBadge = READY
+Expect ActiveTargets = quanta_pie
+Expect GatedCount = 0
+
+Scenario: Windows installer gates quanta_haba gui_editor until OpenSSL/curl/ical is enabled and present
+Spec: installer/README.md; optional target gating
+Card: installer_project_eligibility
+Is HostOs = windows
+Is ProjectId = quanta_haba
+Is InstalledDeps = cxx,cmake
+Is EnabledOptionalDeps =
+Expect Selectable = yes
+Expect StatusBadge = READY
+Expect ActiveTargets = cli_editor,haba-converter
+Expect GatedCount = 1
+
+Scenario: Windows installer gates quanta_serene when OpenSSL/curl/ical is missing even if libpq exists
+Spec: installer/README.md; dependency probing and gating
+Card: installer_project_eligibility
+Is HostOs = windows
+Is ProjectId = quanta_serene
+Is InstalledDeps = cxx,cxx20,make,libpq
+Is EnabledOptionalDeps = libpq
+Expect Selectable = no
+Expect StatusBadge = GATED
+Expect ActiveTargets = QuantaSerene,QuantaSereneStaff
+Expect GatedCount = 0
+
+Scenario: Windows installer unlocks quanta_serene once libpq and net_crypto are installed and toggled on
+Spec: installer/README.md; dependency probing and gating
+Card: installer_project_eligibility
+Is HostOs = windows
+Is ProjectId = quanta_serene
+Is InstalledDeps = cxx,cxx20,make,libpq,net_crypto
+Is EnabledOptionalDeps = libpq,net_crypto
+Expect Selectable = yes
+Expect StatusBadge = READY
+Expect ActiveTargets = QuantaSerene,QuantaSereneStaff
+Expect GatedCount = 0
+
+Scenario: Windows tissdb links against Winsock2 (-lws2_32) and -lpthread
+Spec: installer/README.md; cross-platform tissdb link flags
+Card: catalog_target_link_flags
+Is ProjectId = quanta_tissu
+Is BinaryName = tissdb
+Is Os = windows
+Expect Found = yes
+Expect LinkLibs = -lws2_32,-lpthread
+
+Scenario: Windows winget package prompt provides PostgreSQL install command for missing libpq
+Spec: installer/README.md; missing package prompts
+Card: installer_package_prompt_command
+Is HostOs = windows
+Is PackageManager = winget
+Is Dependency = libpq
+Is RequiredToken = winget install
+Expect HasInstallCommand = yes
+Expect ContainsToken = yes
+Expect HasManualHint = yes
+
+Scenario: Windows MSYS2 pacman prompt provides openssl, curl, and libical for net_crypto
+Spec: installer/README.md; missing package prompts
+Card: installer_package_prompt_command
+Is HostOs = windows
+Is PackageManager = msys_pacman
+Is Dependency = net_crypto
+Is RequiredToken = libical
+Expect HasInstallCommand = yes
+Expect ContainsToken = yes
+Expect HasManualHint = yes
